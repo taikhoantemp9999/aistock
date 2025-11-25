@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AIStockPulse - Dự báo Chứng khoán AI</title>
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Font Awesome -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body class="bg-light">
+
+    <!-- Navbar -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
+        <div class="container-fluid">
+            <a class="navbar-brand fw-bold" href="#"><i class="fas fa-chart-line me-2"></i>AIStockPulse</a>
+            <span class="navbar-text text-white-50 small">Hệ thống Dự báo Chứng khoán với LSTM</span>
+        </div>
+    </nav>
+
+    <div class="container-fluid py-4">
+        <!-- Main Tabs Navigation -->
+        <ul class="nav nav-pills mb-4 shadow-sm bg-white p-2 rounded" id="mainTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="analysis-tab" data-bs-toggle="tab" data-bs-target="#analysis"
+                    type="button" role="tab">
+                    <i class="fas fa-chart-area me-2"></i>Phân tích & Cảnh báo
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="training-tab" data-bs-toggle="tab" data-bs-target="#training" type="button"
+                    role="tab">
+                    <i class="fas fa-brain me-2"></i>Huấn luyện & Đánh giá
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="docs-tab" data-bs-toggle="tab" data-bs-target="#docs" type="button"
+                    role="tab">
+                    <i class="fas fa-book me-2"></i>Tài liệu Thuật toán
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="setup-tab" data-bs-toggle="tab" data-bs-target="#setup" type="button"
+                    role="tab">
+                    <i class="fas fa-cog me-2"></i>Hướng dẫn Cài đặt
+                </button>
+            </li>
+        </ul>
+
+        <div class="tab-content" id="mainTabContent">
+            <!-- TAB 1: Analysis & Warning -->
+            <div class="tab-pane fade show active" id="analysis" role="tabpanel">
+                <!-- Search Section -->
+                <div class="row justify-content-center mb-4">
+                    <div class="col-md-10 col-lg-8">
+                        <div class="card shadow-sm border-0">
+                            <div class="card-body p-4">
+                                <h5 class="text-center mb-3"><i class="fas fa-search me-2"></i>Nhập mã cổ phiếu để phân
+                                    tích</h5>
+                                <div class="input-group input-group-lg">
+                                    <input type="text" id="tickerInput" class="form-control"
+                                        placeholder="Mã cổ phiếu (VD: VNM)" aria-label="Ticker">
+                                    <input type="date" id="dateInput" class="form-control"
+                                        title="Chọn ngày kiểm tra quá khứ (Bỏ trống = dự báo ngày mai)">
+                                    <button class="btn btn-primary px-4" type="button" id="analyzeBtn">
+                                        <i class="fas fa-search me-2"></i>Phân tích
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Loading Spinner -->
+                <div id="loading" class="text-center d-none mb-5">
+                    <div class="spinner-border text-primary" role="status"><span
+                            class="visually-hidden">Loading...</span></div>
+                    <p class="mt-2 text-muted">Đang xử lý dữ liệu...</p>
+                </div>
+
+                <!-- Result Section -->
+                <div id="resultSection" class="d-none">
+                    <div class="row">
+                        <!-- Prediction Card -->
+                        <div class="col-lg-3 col-md-4 mb-4">
+                            <div class="card shadow-sm border-0 h-100">
+                                <div class="card-header bg-gradient bg-primary text-white fw-bold">
+                                    <i class="fas fa-robot me-2"></i>Kết quả Dự báo AI
+                                </div>
+                                <div class="card-body text-center d-flex flex-column justify-content-center">
+                                    <h6 class="text-muted mb-2" id="predictionTitle">Xu hướng ngày mai</h6>
+                                    <h1 class="display-4 fw-bold mb-3" id="predictionText">---</h1>
+
+                                    <div id="actualResultSection" class="d-none mb-3">
+                                        <div class="badge bg-secondary p-2 fs-6">Thực tế: <span
+                                                id="actualText">---</span></div>
+                                    </div>
+
+                                    <div class="progress mb-2" style="height: 25px;">
+                                        <div id="confidenceBar" class="progress-bar bg-success" role="progressbar"
+                                            style="width: 0%">0%</div>
+                                    </div>
+                                    <small class="text-muted">Độ tin cậy</small>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Main Chart -->
+                        <div class="col-lg-9 col-md-8 mb-4">
+                            <div class="card shadow-sm border-0 h-100">
+                                <div class="card-header bg-white fw-bold border-bottom">
+                                    <i class="fas fa-chart-candlestick me-2 text-primary"></i>Biểu đồ Lịch sử Giá & Chỉ
+                                    báo
+                                </div>
+                                <div class="card-body">
+                                    <canvas id="stockChart"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Analysis Summary -->
+                    <div class="row mb-4">
+                        <div class="col-12">
+                            <div class="alert alert-info shadow-sm">
+                                <h6 class="alert-heading"><i class="fas fa-info-circle me-2"></i>Phân tích Xu hướng &
+                                    Bollinger Bands</h6>
+                                <hr>
+                                <div class="row">
+                                    <div class="col-md-6">
+                                        <strong><i class="fas fa-chart-line me-2"></i>Xu hướng (SMA/EMA):</strong>
+                                        <p id="analysis-trend" class="mb-0 small mt-1">Đang tải...</p>
+                                    </div>
+                                    <div class="col-md-6 border-start">
+                                        <strong><i class="fas fa-ruler-combined me-2"></i>Bollinger Bands:</strong>
+                                        <p id="analysis-bollinger" class="mb-0 small mt-1">Đang tải...</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Indicator Charts -->
+                    <div class="row">
+                        <div class="col-md-6 col-lg-4 mb-4">
+                            <div class="card shadow-sm border-0 h-100">
+                                <div class="card-header bg-white fw-bold border-bottom">
+                                    <i class="fas fa-wave-square me-2 text-info"></i>RSI
+                                </div>
+                                <div class="card-body">
+                                    <canvas id="rsiChart"></canvas>
+                                    <div class="alert alert-light border mt-3 mb-0 p-2 small">
+                                        <strong><i class="fas fa-comment-dots me-2 text-info"></i>Nhận xét:</strong>
+                                        <span id="analysis-rsi">---</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-md-6 col-lg-4 mb-4">
+                            <div class="card shadow-sm border-0 h-100">
+                                <div class="card-header bg-white fw-bold border-bottom">
+                                    <i class="fas fa-exchange-alt me-2 text-danger"></i>MACD
+                                </div>
+                                <div class="card-body">
+                                    <canvas id="macdChart"></canvas>
+                                    <div class="alert alert-light border mt-3 mb-0 p-2 small">
+                                        <strong><i class="fas fa-comment-dots me-2 text-danger"></i>Nhận xét:</strong>
+                                        <span id="analysis-macd">---</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-md-12 col-lg-4 mb-4">
+                            <div class="card shadow-sm border-0 h-100">
+                                <div class="card-header bg-white fw-bold border-bottom">
+                                    <i class="fas fa-chart-bar me-2 text-secondary"></i>Khối lượng
+                                </div>
+                                <div class="card-body">
+                                    <canvas id="volumeChart"></canvas>
+                                    <div class="alert alert-light border mt-3 mb-0 p-2 small">
+                                        <strong><i class="fas fa-comment-dots me-2 text-secondary"></i>Nhận
+                                            xét:</strong>
+                                        <span id="analysis-volume">---</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <h5>1. Giới thiệu về LSTM (Long Short-Term Memory)</h5>
+                                <p>LSTM là một kiến trúc mạng nơ-ron hồi tiếp (RNN) được thiết kế để giải quyết vấn đề
+                                    <strong>vanishing gradient</strong> trong các chuỗi thời gian dài. LSTM có khả năng
+                                    "nhớ"
+                                    thông tin quan trọng trong quá khứ và "quên" thông tin không cần thiết.
+                                </p>
+
+                                <h5>2. Kiến trúc LSTM trong AIStockPulse</h5>
+                                <p>Hệ thống sử dụng mô hình LSTM 2 lớp để dự báo xu hướng cổ phiếu:</p>
+                                <ul>
+                                    <li><strong>Input Layer</strong>: Nhận chuỗi 60 ngày giao dịch (time_steps=60) với
+                                        các
+                                        features: Open, High, Low, Close, Volume, SMA, EMA, RSI, MACD, Bollinger Bands.
+                                    </li>
+                                    <li><strong>LSTM Layer 1</strong>: 50 hidden units với Dropout 0.2 để tránh
+                                        overfitting.
+                                    </li>
+                                    <li><strong>LSTM Layer 2</strong>: 50 hidden units với Dropout 0.2.</li>
+                                    <li><strong>Dense Layer</strong>: 25 units với ReLU activation.</li>
+                                    <li><strong>Output Layer</strong>: 1 unit với Sigmoid activation → Xác suất giá tăng
+                                        (0-1).
+                                    </li>
+                                </ul>
+
+                                <h5>3. Quy trình Huấn luyện</h5>
+                                <ol>
+                                    <li><strong>Tải dữ liệu</strong>: Đọc file CSV từ thư mục <code>data/</code>.</li>
+                                    <li><strong>Feature Engineering</strong>: Tính toán các chỉ báo kỹ thuật (RSI, MACD,
+                                        SMA,
+                                        EMA, Bollinger Bands).</li>
+                                    <li><strong>Tạo Target</strong>: Target = 1 nếu giá ngày mai > giá hôm nay, ngược
+                                        lại = 0.
+                                    </li>
+                                    <li><strong>Scaling</strong>: Chuẩn hóa dữ liệu về khoảng [0, 1] bằng MinMaxScaler.
+                                    </li>
+                                    <li><strong>Tạo sequences</strong>: Mỗi sample là 60 ngày liên tiếp để dự báo ngày
+                                        thứ 61.
+                                    </li>
+                                    <li><strong>Train/Test Split</strong>: 80% dữ liệu đầu để train, 20% cuối để test.
+                                    </li>
+                                    <li><strong>Training</strong>: Huấn luyện 50 epochs với Adam optimizer, BCELoss.
+                                    </li>
+                                </ol>
+
+                                <h5>4. Điều chỉnh Hyperparameters</h5>
+                                <p>Các tham số có thể điều chỉnh trong <code>src/model.py</code> và
+                                    <code>src/predictor.py</code>:
+                                </p>
+                                <table class="table table-sm table-bordered">
+                                    <tr>
+                                        <th>Tham số</th>
+                                        <th>Vị trí</th>
+                                        <th>Mô tả</th>
+                                    </tr>
+                                    <tr>
+                                        <td><code>time_steps</code></td>
+                                        <td>predictor.py:16</td>
+                                        <td>Số ngày quá khứ để dự báo (mặc định: 60)</td>
+                                    </tr>
+                                    <tr>
+                                        <td><code>hidden_size</code></td>
+                                        <td>model.py:5</td>
+                                        <td>Số units trong LSTM layer (mặc định: 50)</td>
+                                    </tr>
+                                    <tr>
+                                        <td><code>num_layers</code></td>
+                                        <td>model.py:5</td>
+                                        <td>Số lớp LSTM (mặc định: 2)</td>
+                                    </tr>
+                                    <tr>
+                                        <td><code>dropout</code></td>
+                                        <td>model.py:5</td>
+                                        <td>Tỷ lệ Dropout (mặc định: 0.2)</td>
+                                    </tr>
+                                    <tr>
+                                        <td><code>epochs</code></td>
+                                        <td>predictor.py:26</td>
+                                        <td>Số epoch huấn luyện (mặc định: 50)</td>
+                                    </tr>
+                                    <tr>
+                                        <td><code>learning_rate</code></td>
+                                        <td>predictor.py:63</td>
+                                        <td>Learning rate của Adam (mặc định: 0.001)</td>
+                                    </tr>
+                                </table>
+
+                                <h5>5. Đánh giá Kết quả</h5>
+                                <p>Độ chính xác được tính bằng:
+                                    <code>Accuracy = (Số dự báo đúng) / (Tổng số dự báo)</code></p>
+                                <p>Chuyển sang tab <strong>"Huấn luyện & Đánh giá"</strong> để xem biểu đồ so sánh
+                                    Actual vs.
+                                    Predicted trên tập Test.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TAB 4: Installation Guide -->
+                    <div class="tab-pane fade" id="setup" role="tabpanel">
+                        <div class="card shadow-sm border-0">
+                            <div class="card-header bg-gradient bg-warning text-dark fw-bold">
+                                <i class="fas fa-cog me-2"></i>Hướng dẫn Cài đặt & Chạy Server
+                            </div>
+                            <div class="card-body">
+                                <h5><i class="fas fa-download me-2"></i>1. Yêu cầu Hệ thống</h5>
+                                <ul>
+                                    <li>Python 3.8 trở lên</li>
+                                    <li>pip (Python package manager)</li>
+                                    <li>Git (tùy chọn, để clone repository)</li>
+                                </ul>
+
+                                <h5><i class="fas fa-terminal me-2"></i>2. Các Bước Cài đặt</h5>
+
+                                <h6>Bước 1: Clone hoặc tải source code</h6>
+                                <pre class="bg-dark text-light p-3 rounded"><code>git clone &lt;repository-url&gt;
+cd AIStock</code></pre>
+
+                                <h6>Bước 2: Tạo môi trường ảo (khuyến nghị)</h6>
+                                <pre class="bg-dark text-light p-3 rounded"><code># Windows
+python -m venv venv
+venv\Scripts\activate
+
+# Linux/Mac
+python3 -m venv venv
+source venv/bin/activate</code></pre>
+
+                                <h6>Bước 3: Cài đặt các thư viện cần thiết</h6>
+                                <pre
+                                    class="bg-dark text-light p-3 rounded"><code>pip install -r requirements.txt</code></pre>
+
+                                <h6>Bước 4: Chuẩn bị dữ liệu</h6>
+                                <p>Đặt file CSV dữ liệu lịch sử cổ phiếu vào thư mục <code>data/</code>. File CSV cần có
+                                    các
+                                    cột:</p>
+                                <pre
+                                    class="bg-light p-2 rounded"><code>Date, Open, High, Low, Close, Volume</code></pre>
+                                <p>Ví dụ: <code>data/VNM.csv</code>, <code>data/HPG.csv</code></p>
+
+                                <h6>Bước 5: Chạy server Flask</h6>
+                                <pre class="bg-dark text-light p-3 rounded"><code>python app.py</code></pre>
+                                <p>Server sẽ chạy tại: <a href="http://localhost:5000"
+                                        target="_blank">http://localhost:5000</a>
+                                </p>
+
+                                <h5><i class="fas fa-rocket me-2"></i>3. Sử dụng Ứng dụng</h5>
+                                <ol>
+                                    <li>Mở trình duyệt và truy cập <code>http://localhost:5000</code></li>
+                                    <li>Chuyển sang tab <strong>"Huấn luyện & Đánh giá"</strong></li>
+                                    <li>Nhập mã cổ phiếu (VD: VNM) và nhấn <strong>"Bắt đầu Huấn luyện"</strong></li>
+                                    <li>Sau khi huấn luyện xong, quay lại tab <strong>"Phân tích & Cảnh báo"</strong>
+                                    </li>
+                                    <li>Nhập mã cổ phiếu và nhấn <strong>"Phân tích"</strong> để xem dự báo</li>
+                                </ol>
+
+                                <h5><i class="fas fa-question-circle me-2"></i>4. Khắc phục Sự cố</h5>
+                                <div class="accordion" id="troubleshootAccordion">
+                                    <div class="accordion-item">
+                                        <h2 class="accordion-header">
+                                            <button class="accordion-button collapsed" type="button"
+                                                data-bs-toggle="collapse" data-bs-target="#error1">
+                                                Lỗi: "Không tìm thấy dữ liệu"
+                                            </button>
+                                        </h2>
+                                        <div id="error1" class="accordion-collapse collapse"
+                                            data-bs-parent="#troubleshootAccordion">
+                                            <div class="accordion-body">
+                                                Kiểm tra file CSV có tồn tại trong thư mục <code>data/</code> với tên
+                                                đúng (VD:
+                                                <code>data/VNM.csv</code>).
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="accordion-item">
+                                        <h2 class="accordion-header">
+                                            <button class="accordion-button collapsed" type="button"
+                                                data-bs-toggle="collapse" data-bs-target="#error2">
+                                                Lỗi: "Module not found"
+                                            </button>
+                                        </h2>
+                                        <div id="error2" class="accordion-collapse collapse"
+                                            data-bs-parent="#troubleshootAccordion">
+                                            <div class="accordion-body">
+                                                Chạy lại <code>pip install -r requirements.txt</code> để đảm bảo tất cả
+                                                thư viện
+                                                đã được cài đặt.
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bootstrap 5 JS -->
+            <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+            <!-- Chart.js -->
+            <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+            <script
+                src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+            <script
+                src="https://cdn.jsdelivr.net/npm/chartjs-chart-financial@0.1.1/dist/chartjs-chart-financial.min.js"></script>
+            <!-- Custom JS -->
+            <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+
+</html>
